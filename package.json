@@ -1,5 +1,5 @@
 {
-    "name": "ylem",
+    "name": "@timedrasil/ylem",
     "version": "0.1.0",
     "description": "Ylem - Microkernel Agent Cognitive OS Engine",
     "type": "module",
@@ -19,6 +19,7 @@
     "scripts": {
         "dev": "tsup --watch",
         "build": "tsup",
+        "prepublishOnly": "pnpm run build && pnpm run test",
         "test": "vitest run",
         "test:watch": "vitest",
         "playground": "vite"
