@@ -2,14 +2,7 @@ import { ShortTermMemory } from "../memory";
 import { PromptAssembler } from "../context";
 import { ReActLoop } from "../loops";
 import { HookDispatcher } from "../event-bus";
-import type {
-    YlemAgentOptions,
-    YlemContext,
-    YlemTool,
-    YlemMessage,
-    LLMRunner,
-    YlemPlugin,
-} from "../types";
+import type { YlemAgentOptions, YlemContext, YlemTool, YlemMessage, LLMRunner, YlemPlugin, HumanApprovalDecision } from "../types";
 
 export class YlemAgent {
     private name: string;
@@ -20,6 +13,7 @@ export class YlemAgent {
     private llmRunner: LLMRunner;
     private sessionId: string;
     private dispatcher: HookDispatcher;
+    private pendingContext: YlemContext | null = null;
 
     constructor(options: YlemAgentOptions) {
         this.name = options.name || "YlemAgent";
@@ -61,7 +55,6 @@ export class YlemAgent {
 
     public async chat(userInput: string): Promise<string> {
         const historyMessages = this.memory.getTrimmedHistory();
-
         const assembledMessages = this.assembler.assembleMessages({
             historyMessages,
             userInput,
@@ -75,10 +68,8 @@ export class YlemAgent {
         };
 
         try {
-            // Trigger lifecycle hook: beforeExecute
             await this.dispatcher.dispatchBeforeExecute(runtimeContext);
 
-            // Execute ReAct cognitive loop with dispatcher attached
             const result = await this.loop.run(
                 runtimeContext,
                 this.llmRunner,
@@ -86,10 +77,17 @@ export class YlemAgent {
                 this.dispatcher
             );
 
+            if (result.status === "PAUSED") {
+                this.pendingContext = {
+                    ...runtimeContext,
+                    messages: result.updatedMessages,
+                };
+                return `[PAUSED]: Sensitive action requested: "${result.pendingApproval?.toolName}". Human authorization required.`;
+            }
+
             this.memory.addMessage({ role: "user", content: userInput });
             this.memory.addMessage({ role: "assistant", content: result.content });
 
-            // Trigger lifecycle hook: afterExecute
             await this.dispatcher.dispatchAfterExecute(result.content, runtimeContext);
 
             return result.content;
@@ -101,6 +99,117 @@ export class YlemAgent {
 
     public getHistory(): YlemMessage[] {
         return this.memory.getMessages();
+    }
+
+    /**
+     * Streaming conversation interface yielding text deltas in real-time as AsyncGenerator.
+     */
+    public async *chatStream(userInput: string): AsyncGenerator<string, string, void> {
+        const historyMessages = this.memory.getTrimmedHistory();
+
+        const assembledMessages = this.assembler.assembleMessages({
+            historyMessages,
+            userInput,
+        });
+
+        const runtimeContext: YlemContext = {
+            sessionId: this.sessionId,
+            messages: assembledMessages,
+            tools: this.tools,
+            metadata: {},
+        };
+
+        const chunkQueue: string[] = [];
+        let resolveNext: (() => void) | null = null;
+        let isFinished = false;
+        let executionError: Error | null = null;
+
+        // Push chunk to queue and awaken generator stream
+        const pushChunk = (chunk: string) => {
+            chunkQueue.push(chunk);
+            if (resolveNext) {
+                resolveNext();
+                resolveNext = null;
+            }
+        };
+
+        // Execute ReAct loop asynchronously in background task
+        const executionPromise = (async () => {
+            try {
+                await this.dispatcher.dispatchBeforeExecute(runtimeContext);
+
+                const result = await this.loop.run(
+                    runtimeContext,
+                    this.llmRunner,
+                    assembledMessages,
+                    this.dispatcher,
+                    pushChunk
+                );
+
+                this.memory.addMessage({ role: "user", content: userInput });
+                this.memory.addMessage({ role: "assistant", content: result.content });
+
+                await this.dispatcher.dispatchAfterExecute(result.content, runtimeContext);
+                return result.content;
+            } catch (err: any) {
+                executionError = err;
+                await this.dispatcher.dispatchOnError(err, runtimeContext);
+                throw err;
+            } finally {
+                isFinished = true;
+                if (resolveNext) {
+                    resolveNext();
+                    resolveNext = null;
+                }
+            }
+        })();
+
+        // Yield chunks as they arrive in queue
+        while (!isFinished || chunkQueue.length > 0) {
+            if (chunkQueue.length > 0) {
+                yield chunkQueue.shift()!;
+            } else {
+                await new Promise<void>((resolve) => {
+                    resolveNext = resolve;
+                });
+            }
+        }
+
+        if (executionError) {
+            throw executionError;
+        }
+
+        return await executionPromise;
+    }
+
+    /**
+     * Resumes a paused execution after human decision (Approved or Denied)
+     */
+    public async resume(decision: HumanApprovalDecision): Promise<string> {
+        if (!this.pendingContext) {
+            throw new Error("No execution is currently paused and waiting for approval.");
+        }
+
+        const context = this.pendingContext;
+        this.pendingContext = null;
+
+        const result = await this.loop.resume(
+            context,
+            this.llmRunner,
+            decision,
+            this.dispatcher
+        );
+
+        if (result.status === "PAUSED") {
+            this.pendingContext = {
+                ...context,
+                messages: result.updatedMessages,
+            };
+            return `[PAUSED]: Requires approval for tool "${result.pendingApproval?.toolName}"`;
+        }
+
+        this.memory.addMessage({ role: "assistant", content: result.content });
+        return result.content;
     }
 
     public clearMemory(): void {

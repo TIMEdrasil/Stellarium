@@ -10,7 +10,7 @@ export interface YlemMessage {
     tool_call_id?: string;
     tool_calls?: Array<{
         id: string;
-        type: 'function';
+        type: "function";
         function: {
             name: string;
             arguments: string;
@@ -18,44 +18,32 @@ export interface YlemMessage {
     }>;
 }
 
-/**
- * 运行时 Agent 执行上下文
- */
 export interface YlemContext {
     sessionId: string;
     messages: YlemMessage[];
-    /** 注入的业务定制知识/RAG 上下文 */
     businessKnowledge?: string[];
-    /** 当前注册的可用工具 */
     tools: Map<string, YlemTool>;
-    /** 运行时扩展元数据 */
     metadata: Record<string, any>;
 }
 
 /**
- * LLM 抽象 Runner 接口 (解耦具体的 LLM 客户端)
+ * Text delta chunk stream callback signature
  */
+export type OnChunkCallback = (chunk: string) => void;
+
 export type LLMRunner = (
     messages: YlemMessage[],
-    tools?: YlemTool[]
+    tools?: YlemTool[],
+    onChunk?: OnChunkCallback
 ) => Promise<YlemMessage>;
 
-/**
- * Agent 实例化选项
- */
 export interface YlemAgentOptions {
     name?: string;
-    /** 人设设定 */
     instructions?: string;
-    /** 定制业务知识 (一键注入，让 Agent 懂业务) */
     businessKnowledge?: string[];
-    /** 绑定的工具列表 */
     tools?: YlemTool[];
-    /** LLM 执行闭包 */
     llmRunner: LLMRunner;
-    /** ReAct 循环最大轮次，默认 10 */
     maxSteps?: number;
-    /** 历史对话保留的最大轮次 (Turn)，默认 20 */
     maxHistoryTurns?: number;
 }
 
@@ -70,3 +58,4 @@ export interface YlemAgentOptions {
     /** Registered plugins for observing lifecycle events */
     plugins?: YlemPlugin[];
 }
+

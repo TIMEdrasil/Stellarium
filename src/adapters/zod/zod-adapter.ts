@@ -1,38 +1,44 @@
-import { z } from 'zod';
-import type { YlemTool } from '../../core/types';
-import type { DefineZodToolOptions } from './types';
+import { z } from "zod";
+import type { YlemTool } from "../../core";
+import type { DefineZodToolOptions } from "./types";
 
-/**
- * 极简将 Zod Schema 转换为 Core 内部平坦 Plain Object 的工具
- * 保证 Core 层无需硬依赖 zod 类型定义
- */
 export function zodToPlainSchema(schema: z.ZodObject<any>): Record<string, any> {
     const shape = schema.shape;
     const properties: Record<string, any> = {};
     const required: string[] = [];
 
     for (const key in shape) {
-        const field = shape[key];
+        let field = shape[key];
+        const isOptional = field.isOptional();
+        let description = field.description || "";
+
+        while (field._def.innerType) {
+            field = field._def.innerType;
+            if (!description && field.description) {
+                description = field.description;
+            }
+        }
+
+        const rawTypeName = field._def.typeName || "ZodString";
+        const jsonType = rawTypeName.replace("Zod", "").toLowerCase();
+
         properties[key] = {
-            type: field._def.typeName ? field._def.typeName.replace('Zod', '').toLowerCase() : 'string',
-            description: field.description || '',
+            type: jsonType === "number" ? "number" : jsonType === "boolean" ? "boolean" : "string",
+            description,
         };
-        if (!field.isOptional()) {
+
+        if (!isOptional) {
             required.push(key);
         }
     }
 
     return {
-        type: 'object',
+        type: "object",
         properties,
         required,
     };
 }
 
-/**
- * 开发者友好工具定义闭包
- * 将 Zod 工具转化为 Ylem 原生 Plain Tool
- */
 export function defineZodTool<T extends z.ZodRawShape, TOutput = any>(
     options: DefineZodToolOptions<T, TOutput>
 ): YlemTool<z.infer<z.ZodObject<T>>, TOutput> {
@@ -40,6 +46,7 @@ export function defineZodTool<T extends z.ZodRawShape, TOutput = any>(
         name: options.name,
         description: options.description,
         parametersSchema: zodToPlainSchema(options.schema),
+        requiresApproval: options.requiresApproval,
         validate: (args: unknown) => {
             const result = options.schema.safeParse(args);
             if (result.success) {

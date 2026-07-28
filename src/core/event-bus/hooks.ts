@@ -22,6 +22,17 @@ export class HookDispatcher {
         }
     }
 
+    /**
+     * Dispatches real-time text token/chunk to plugins during streaming.
+     */
+    public async dispatchOnTextChunk(chunk: string, context: YlemContext): Promise<void> {
+        for (const plugin of this.plugins) {
+            if (plugin.onTextChunk) {
+                await plugin.onTextChunk(chunk, context);
+            }
+        }
+    }
+
     public async dispatchOnToolSelect(
         toolName: string,
         rawArgs: unknown,
@@ -73,6 +84,17 @@ export class HookDispatcher {
         for (const plugin of this.plugins) {
             if (plugin.onError) {
                 await plugin.onError(error, context);
+            }
+        }
+    }
+
+    public async dispatchOnHumanApprovalRequired(
+        pending: { toolCallId: string; toolName: string; args: unknown },
+        context: YlemContext
+    ): Promise<void> {
+        for (const plugin of this.plugins) {
+            if (plugin.onHumanApprovalRequired) {
+                await plugin.onHumanApprovalRequired(pending, context);
             }
         }
     }
