@@ -1,2 +1,5 @@
-export * from './core';
-export * from './plugins/llm-openai';
+// Export Core pure microkernel
+export * from "./core";
+
+// Export Adapters namespace
+export * as Adapters from "./adapters";
