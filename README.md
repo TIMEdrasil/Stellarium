@@ -97,7 +97,7 @@ async function main() {
         apiKey: process.env.OPENAI_API_KEY
     }));
 
-    // 3. Run Agent execution loop
+    // 3. Run Agent execution loops
     const response = await agent.run('Analyze current project architecture', 'user_001');
     console.log(response);
 }

@@ -25,7 +25,8 @@
         "playground": "vite"
     },
     "dependencies": {
-        "dotenv": "^16.4.5"
+        "dotenv": "^16.4.5",
+        "mem0ai": "^3.1.5"
     },
     "devDependencies": {
         "@ai-sdk/openai": "^0.0.36",
