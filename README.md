@@ -137,26 +137,26 @@ main();
 Ylem follows a progressive architecture evolution:
 
 * 📌 Phase 1: Core Adapters & Cognitive Memory Engine (Completed - v0.2.0)
--[x] Unified ILLMRunner contract and multi-provider adapters (DeepSeek, Claude, Gemini)
--[x] 4-Tier cognitive memory schema & 3-Gate incremental extraction engine (ThreeGateExtractor)
--[x] Deterministic conflict resolution state machine (ConflictResolver)
--[x] Lightweight pure JSON file persistence driver (JsonFileStorage)
--[x] Zero-dependency multilingual heuristic retriever with token budget enforcement (HeuristicRetriever)
--[x] NativeMemoryEngine high-level lifecycle facade
+- [x] Unified ILLMRunner contract and multi-provider adapters (DeepSeek, Claude, Gemini)
+- [x] 4-Tier cognitive memory schema & 3-Gate incremental extraction engine (ThreeGateExtractor)
+- [x] Deterministic conflict resolution state machine (ConflictResolver)
+- [x] Lightweight pure JSON file persistence driver (JsonFileStorage)
+- [x] Zero-dependency multilingual heuristic retriever with token budget enforcement (HeuristicRetriever)
+- [x] NativeMemoryEngine high-level lifecycle facade
 
 * 🚧 Phase 2: Agent Execution Loop & Tooling System (In Progress)
--[ ] YlemAgent dialogue execution loop with silent memory management
--[ ] Short-term dialogue sliding window context manager (ShortTermMemoryManager)
--[ ] Zero-dependency function calling and tool execution runner
--[ ] Structured output schema validator
+- [ ] YlemAgent dialogue execution loop with silent memory management
+- [ ] Short-term dialogue sliding window context manager (ShortTermMemoryManager)
+- [ ] Zero-dependency function calling and tool execution runner
+- [ ] Structured output schema validator
 
 * 🔮 Phase 3: Multi-Agent Collaboration & Workflow Orchestration (Upcoming)
--[ ] Multi-Agent topological router and supervisor orchestration
--[ ] Directed Acyclic Graph (DAG) workflow execution engine
+- [ ] Multi-Agent topological router and supervisor orchestration
+- [ ] Directed Acyclic Graph (DAG) workflow execution engine
 
 * 🌌 Phase 4: Advanced Retrieval & Observability (Future)
--[ ] Extensible hybrid vector retriever adapter (VectorRetriever) for large-scale knowledge bases
--[ ] Visual trace and observability tooling for memory read/write lifecycles
+- [ ] Extensible hybrid vector retriever adapter (VectorRetriever) for large-scale knowledge bases
+- [ ] Visual trace and observability tooling for memory read/write lifecycles
 
 ---
 
