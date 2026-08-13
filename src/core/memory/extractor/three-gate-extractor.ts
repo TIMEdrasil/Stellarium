@@ -1,9 +1,12 @@
 import { BaseExtractor } from "./base-extractor";
-import { BUILD_THREE_GATE_PROMPT } from "./prompts/three-gate-prompt";
+import {
+    THREE_GATE_SYSTEM_INSTRUCTION,
+    BUILD_THREE_GATE_USER_PAYLOAD,
+} from "./prompts/three-gate-prompt";
 import type { ExtractionResult } from "../types";
 
 /**
- * Concrete implementation of 3-Gate Memory Extractor.
+ * Concrete implementation of 3-Gate Memory Extractor using standardized ILLMRunner.
  */
 export class ThreeGateExtractor extends BaseExtractor {
     public async extract(
@@ -11,19 +14,18 @@ export class ThreeGateExtractor extends BaseExtractor {
         assistantReply: string,
         existingContext = "None"
     ): Promise<ExtractionResult> {
-        const prompt = BUILD_THREE_GATE_PROMPT(userQuery, assistantReply, existingContext);
+        const userPayload = BUILD_THREE_GATE_USER_PAYLOAD(userQuery, assistantReply, existingContext);
 
         try {
+            // Standard multi-message payload: system rule + user input payload
             const rawResponse = await this.invokeLLM([
-                { role: "system", content: prompt },
+                { role: "system", content: THREE_GATE_SYSTEM_INSTRUCTION },
+                { role: "user", content: userPayload },
             ]);
 
             return this.parseJsonResponse<ExtractionResult>(rawResponse);
-        } catch (error) {
-            // Log extraction debug details instead of completely swallowing errors
+        } catch (error: any) {
             console.warn(`[ThreeGateExtractor] Extraction failed or filtered out: ${error?.message}`);
-
-            // Graceful fallback on extraction error or malformed JSON
             return {
                 hasMemoryToExtract: false,
                 operations: [],

@@ -1,14 +1,15 @@
-import type { LLMRunner } from "../../types";
+import type { ILLMRunner } from "../../../adapters/llm/types";
+import type { YlemMessage } from "../../types";
 import type { ExtractionResult } from "../types";
 
 /**
- * Abstract base class providing common LLM interaction,
- * JSON repair, and graceful fallback handling for memory extractors.
+ * Abstract Base Class providing common LLM interaction,
+ * robust JSON repair, and graceful fallback handling for memory extractors.
  */
 export abstract class BaseExtractor {
-    protected llmRunner: LLMRunner;
+    protected llmRunner: ILLMRunner;
 
-    constructor(llmRunner: LLMRunner) {
+    constructor(llmRunner: ILLMRunner) {
         this.llmRunner = llmRunner;
     }
 
@@ -22,44 +23,17 @@ export abstract class BaseExtractor {
     ): Promise<ExtractionResult>;
 
     /**
-     * Polymorphic runner invoker supporting both function and object-based LLMRunners.
+     * Invokes the unified LLM runner standard chat interface.
      */
     protected async invokeLLM(messages: YlemMessage[]): Promise<string> {
-        let rawResponse: any;
-
-        const runner = this.llmRunner as any;
-
-        if (typeof runner === "function") {
-            // Case 1: LLMRunner is a direct function
-            rawResponse = await runner(messages);
-        } else if (typeof runner.chat === "function") {
-            // Case 2: Object with .chat()
-            rawResponse = await runner.chat(messages);
-        } else if (typeof runner.predict === "function") {
-            // Case 3: Object with .predict()
-            rawResponse = await runner.predict(messages);
-        } else if (typeof runner.run === "function") {
-            // Case 4: Object with .run()
-            rawResponse = await runner.run(messages);
-        } else {
-            throw new Error(
-                `Unsupported LLMRunner format. Structure: ${Object.keys(runner || {}).join(", ")}`
-            );
-        }
-
-        // Return extracted string content
-        if (typeof rawResponse === "string") {
-            return rawResponse;
-        }
-        if (rawResponse && typeof rawResponse.content === "string") {
-            return rawResponse.content;
-        }
-
-        return JSON.stringify(rawResponse);
+        const response = await this.llmRunner.chat(messages, {
+            temperature: 0.1, // Low temperature for deterministic JSON extraction
+        });
+        return response.content;
     }
 
     /**
-     * Robustly extracts and parses JSON object from LLM raw response.
+     * Robustly extracts and parses JSON object from LLM raw text response.
      */
     protected parseJsonResponse<T>(rawText: string): T {
         const jsonMatch = rawText.match(/\{[\s\S]*\}/);
