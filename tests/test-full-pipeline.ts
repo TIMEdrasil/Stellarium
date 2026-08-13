@@ -5,7 +5,7 @@ import { JsonFileStorage } from "../src/core/memory/storage/json-file-storage";
 import { HeuristicRetriever } from "../src/core/memory/retriever/heuristic-retriever";
 
 const runner = Adapters.llm.createDeepSeekRunner({
-    apiKey: process.env.DEEPSEEK_API_KEY || "sk-34c25ea26da5407dacc9306acd646664",
+    apiKey: process.env.DEEPSEEK_API_KEY || "YOUR_DEEPSEEK_API_KEY",
 });
 
 const extractor = new ThreeGateExtractor(runner);

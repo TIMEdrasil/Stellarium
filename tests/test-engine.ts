@@ -1,7 +1,7 @@
 import { Adapters, NativeMemoryEngine } from "../src";
 
 const runner = Adapters.llm.createDeepSeekRunner({
-    apiKey: process.env.DEEPSEEK_API_KEY || "sk-34c25ea26da5407dacc9306acd646664",
+    apiKey: process.env.DEEPSEEK_API_KEY || "YOUR_DEEPSEEK_API_KEY",
 });
 
 // Initialize the facade engine with 1 line of code

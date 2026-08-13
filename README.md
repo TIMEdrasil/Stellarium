@@ -14,13 +14,22 @@ Ylem is a highly extensible, decoupled Agent cognitive base and control plane en
 
 ## ✨ Features
 
-* 🧠 **Microkernel Architecture**: `core/` manages the Agent lifecycle, plugin dispatching, and context flow with zero hard dependencies on third-party AI libraries.
-* 🔌 **Plugin-Driven Ecosystem**: All LLM adapters (e.g., OpenAI/Vercel AI SDK), toolsets (e.g., GitLab Tooling), and data-plane interactions are injected as plugins.
-* 🛡️ **Strict Encapsulation**: Third-party SDKs are abstracted and encapsulated to prevent dependency breakage across the system.
-* 📦 **Cross-Platform Bundling**: Built with `tsup` to output ESM, CommonJS, and UMD (IIFE) artifacts, supporting Node.js, Web browsers, and mobile containers.
-* 🧪 **In-Repo Playground**: Includes a lightweight Vue 3 testing environment that directly loads `dist/` artifacts for end-to-end verification.
-* ⚡ **Fast Unit Testing**: Integrated with `Vitest` for automated testing of lifecycle hooks and core logic with mock support.
-
+* 🛡️ **Pure TypeScript & Zero C++ Native Dependencies**: Runs seamlessly across Node.js, Web browsers, and Edge containers without native compilation errors (`node-gyp`/SQLite-free).
+* 🧠 **Native 4-Tier Cognitive Long-Term Memory Engine**:
+    * **Static Profile**: Immutable user facts (hardware, pets, living setup).
+    * **Procedural Rule**: Operating directives, workflow preferences, and software configurations (e.g., OBS audio routing).
+    * **Episodic Timeline**: Time-bounded project milestones and historical events.
+    * **Entity Graph**: Relational triples and knowledge graphs (`Subject -> Predicate -> Object`).
+* 🚪 **3-Gate Extraction & Conflict Resolution**:
+    * Filters out single-turn noise using Cross-Session Value, Stability Half-Life, and Behavioral Impact.
+    * Resolves state transitions (`ADD`, `UPDATE`, `DELETE`) deterministically via `ConflictResolver`.
+* ⚡ **Zero-Dependency Multilingual Retrieval (`HeuristicRetriever`)**:
+    * Leverages native V8 `Intl.Segmenter` for zero-dependency Chinese/English tokenization and stopword filtering.
+    * Built-in character and token budget enforcement (`maxCharacterBudget`) to prevent context window overflow.
+* 🔌 **Unified LLM Adapter Architecture**:
+    * Abstracted `ILLMRunner` interface with built-in, out-of-the-box adapters for **DeepSeek**, **Anthropic Claude**, and **Google Gemini**.
+* 📦 **Microkernel & Lifecycle Facade**:
+    * High-level `NativeMemoryEngine` facade encapsulates complex memory read/write loops into concise lifecycle hooks (`prepareContext` / `digestTurn`).
 ---
 
 ## 🏗️ Architecture
@@ -86,24 +95,70 @@ pnpm run playground
 ## 💻 Usage Example
 
 ```typescript
-import { YlemAgent, OpenAIPlugin } from 'ylem';
+import { Adapters, NativeMemoryEngine } from 'ylem';
 
 async function main() {
-    // 1. Initialize Ylem Microkernel
-    const agent = new YlemAgent();
+    // 1. Initialize standardized LLM Runner (DeepSeek, Claude, or Gemini)
+    const runner = Adapters.llm.createDeepSeekRunner({
+        apiKey: process.env.DEEPSEEK_API_KEY,
+    });
 
-    // 2. Inject third-party plugins
-    agent.use(new OpenAIPlugin({
-        apiKey: process.env.OPENAI_API_KEY
-    }));
+    // 2. Instantiate Native Memory Facade Engine
+    const memoryEngine = new NativeMemoryEngine({
+        llmRunner: runner,
+        storageDir: './.data/memory',
+    });
 
-    // 3. Run Agent execution loops
-    const response = await agent.run('Analyze current project architecture', 'user_001');
-    console.log(response);
+    const userId = 'user_001';
+    const userQuery = 'Do you remember how my OBS audio tracks should be configured?';
+
+    // 3. [READ PATH] Retrieve memory context before Agent execution
+    const prep = await memoryEngine.prepareContext(userId, userQuery);
+    console.log('System Prompt Snippet:\n', prep.systemPromptSnippet);
+
+    // 4. [AGENT] Execute Agent response using injected memory context
+    const assistantReply = 'Yes! OBS Track 1 must be merged, while Track 2 and Track 3 remain separate.';
+
+    // 5. [WRITE PATH] Digest dialogue turn, extract incremental memories, and persist asynchronously
+    await memoryEngine.digestTurn(
+        userId,
+        userQuery,
+        assistantReply,
+        prep.extractorContextSnippet
+    );
 }
 
 main();
 ```
+
+---
+
+## 🗺️ Roadmap
+Ylem follows a progressive architecture evolution:
+
+* 📌 Phase 1: Core Adapters & Cognitive Memory Engine (Completed - v0.2.0)
+-[x] Unified ILLMRunner contract and multi-provider adapters (DeepSeek, Claude, Gemini)
+-[x] 4-Tier cognitive memory schema & 3-Gate incremental extraction engine (ThreeGateExtractor)
+-[x] Deterministic conflict resolution state machine (ConflictResolver)
+-[x] Lightweight pure JSON file persistence driver (JsonFileStorage)
+-[x] Zero-dependency multilingual heuristic retriever with token budget enforcement (HeuristicRetriever)
+-[x] NativeMemoryEngine high-level lifecycle facade
+
+* 🚧 Phase 2: Agent Execution Loop & Tooling System (In Progress)
+-[ ] YlemAgent dialogue execution loop with silent memory management
+-[ ] Short-term dialogue sliding window context manager (ShortTermMemoryManager)
+-[ ] Zero-dependency function calling and tool execution runner
+-[ ] Structured output schema validator
+
+* 🔮 Phase 3: Multi-Agent Collaboration & Workflow Orchestration (Upcoming)
+-[ ] Multi-Agent topological router and supervisor orchestration
+-[ ] Directed Acyclic Graph (DAG) workflow execution engine
+
+* 🌌 Phase 4: Advanced Retrieval & Observability (Future)
+-[ ] Extensible hybrid vector retriever adapter (VectorRetriever) for large-scale knowledge bases
+-[ ] Visual trace and observability tooling for memory read/write lifecycles
+
+---
 
 ---
 

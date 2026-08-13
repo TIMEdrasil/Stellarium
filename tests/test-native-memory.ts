@@ -5,7 +5,7 @@ import { JsonFileStorage } from "../src/core/memory/storage/json-file-storage";
 
 // 1. Initialize dependencies
 const deepseekRunner = Adapters.llm.createDeepSeekRunner({
-    apiKey: "sk-34c25ea26da5407dacc9306acd646664",
+    apiKey: process.env.DEEPSEEK_API_KEY || "YOUR_DEEPSEEK_API_KEY",
     model: "deepseek-chat",
 });
 

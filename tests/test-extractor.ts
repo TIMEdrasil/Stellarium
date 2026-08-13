@@ -3,7 +3,7 @@ import { ThreeGateExtractor } from "../src/core/memory/extractor/three-gate-extr
 
 // 1. Initialize standardized LLM Runner (e.g. DeepSeek)
 const deepseekRunner = Adapters.llm.createDeepSeekRunner({
-    apiKey: process.env.DEEPSEEK_API_KEY || "sk-34c25ea26da5407dacc9306acd646664",
+    apiKey: process.env.DEEPSEEK_API_KEY || "YOUR_DEEPSEEK_API_KEY",
     model: "deepseek-chat",
 });
 
