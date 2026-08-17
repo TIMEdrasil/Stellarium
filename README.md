@@ -145,10 +145,10 @@ Ylem follows a progressive architecture evolution:
 - [x] NativeMemoryEngine high-level lifecycle facade
 
 * 🚧 Phase 2: Agent Execution Loop & Tooling System (In Progress)
-- [ ] YlemAgent dialogue execution loop with silent memory management
-- [ ] Short-term dialogue sliding window context manager (ShortTermMemoryManager)
-- [ ] Zero-dependency function calling and tool execution runner
-- [ ] Structured output schema validator
+- [x] `YlemAgent` dialogue execution loop with silent memory management
+- [x] Short-term dialogue sliding window context manager (`ShortTermMemoryManager`)
+- [x] Zero-dependency function calling and tool execution runner (`ToolRegistry` & `ToolExecutor`)
+- [x] Structured output and self-healing error feedback loop
 
 * 🔮 Phase 3: Multi-Agent Collaboration & Workflow Orchestration (Upcoming)
 - [ ] Multi-Agent topological router and supervisor orchestration

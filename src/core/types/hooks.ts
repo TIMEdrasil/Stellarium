@@ -1,4 +1,4 @@
-import type { YlemContext } from "./agent";
+import type { YlemContext } from "./context";
 
 /**
  * Plugin interface for intercepting and observing Ylem agent lifecycle events.

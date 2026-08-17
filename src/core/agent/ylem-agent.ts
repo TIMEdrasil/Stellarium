@@ -1,291 +1,139 @@
-import { ShortTermMemory } from "../memory";
-import { PromptAssembler } from "../context";
-import { ReActLoop } from "../loops";
-import { HookDispatcher } from "../event-bus";
-import type {
-    YlemAgentOptions,
-    YlemContext,
-    YlemTool,
-    YlemMessage,
-    LLMRunner,
-    YlemPlugin,
-    HumanApprovalDecision,
-} from "../types";
+import { ContextAssembler } from "./context-assembler";
+import { ShortTermMemoryManager } from "../memory";
+import { ToolRegistry, ToolExecutor } from "../tooling";
+import type { YlemAgentOptions, AgentExecutionResult } from "./types";
+import type { YlemMessage } from "../types";
 
-/**
- * Main YlemAgent host orchestrating context, memory, tools, and cognitive loop execution.
- */
 export class YlemAgent {
-    private name: string;
-    private memory: ShortTermMemory;
-    private assembler: PromptAssembler;
-    private loop: ReActLoop;
-    private tools: Map<string, YlemTool> = new Map();
-    private llmRunner: LLMRunner;
-    private sessionId: string;
-    private dispatcher: HookDispatcher;
-    private pendingContext: YlemContext | null = null;
+    private options: YlemAgentOptions;
+    private stm: ShortTermMemoryManager;
+    private registry: ToolRegistry;
+    private executor: ToolExecutor;
+    private assembler: ContextAssembler;
+    private maxToolSteps: number;
 
     constructor(options: YlemAgentOptions) {
-        this.name = options.name || "YlemAgent";
-        this.llmRunner = options.llmRunner;
-        this.sessionId = `session_${Date.now()}`;
-        this.dispatcher = new HookDispatcher(options.plugins || []);
-
-        this.memory = new ShortTermMemory({
-            maxHistoryTurns: options.maxHistoryTurns,
-        });
-
-        this.assembler = new PromptAssembler({
-            instructions: options.instructions,
-            businessKnowledge: options.businessKnowledge,
-        });
-
-        this.loop = new ReActLoop({
-            maxSteps: options.maxSteps,
-        });
-
-        if (options.tools) {
-            for (const tool of options.tools) {
-                this.registerTool(tool);
-            }
-        }
-    }
-
-    public use(plugin: YlemPlugin): this {
-        this.dispatcher.registerPlugin(plugin);
-        return this;
-    }
-
-    public registerTool(tool: YlemTool): void {
-        this.tools.set(tool.name, tool);
+        this.options = options;
+        this.stm = new ShortTermMemoryManager({ maxTurns: options.maxHistoryTurns ?? 10 });
+        this.registry = new ToolRegistry(options.tools || []);
+        this.executor = new ToolExecutor(this.registry);
+        this.assembler = new ContextAssembler();
+        this.maxToolSteps = options.maxToolSteps ?? 5;
     }
 
     /**
-     * Non-streaming chat entry point.
+     * Main execution entry point for multi-turn conversations.
      */
-    public async chat(userInput: string): Promise<string> {
-        const historyMessages = this.memory.getTrimmedHistory();
-        const assembledMessages = this.assembler.assembleMessages({
-            historyMessages,
-            userInput,
-        });
+    public async chat(userQuery: string, userId = "default_user"): Promise<AgentExecutionResult> {
+        const toolsExecuted: AgentExecutionResult["toolsExecuted"] = [];
+        let longTermSnippet = "";
+        let extractorContext = "None";
 
-        const runtimeContext: YlemContext = {
-            sessionId: this.sessionId,
-            messages: assembledMessages,
-            tools: this.tools,
-            metadata: {},
-        };
-
-        try {
-            await this.dispatcher.dispatchBeforeExecute(runtimeContext);
-
-            const result = await this.loop.run(
-                runtimeContext,
-                this.llmRunner,
-                assembledMessages,
-                this.dispatcher
-            );
-
-            // 🛑 If PAUSED: save state and halt without triggering afterExecute
-            if (result.status === "PAUSED") {
-                this.pendingContext = {
-                    ...runtimeContext,
-                    messages: result.updatedMessages,
-                };
-                return `[PAUSED]: Sensitive action requested: "${result.pendingApproval?.toolName}". Human authorization required.`;
-            }
-
-            // ✅ If COMPLETED: update memory and dispatch completion lifecycle hook
-            this.memory.addMessage({ role: "user", content: userInput });
-            this.memory.addMessage({ role: "assistant", content: result.content });
-            this.pendingContext = null;
-
-            await this.dispatcher.dispatchAfterExecute(result.content, runtimeContext);
-            return result.content;
-        } catch (error: any) {
-            await this.dispatcher.dispatchOnError(error, runtimeContext);
-            throw error;
-        }
-    }
-
-    /**
-     * Streaming AsyncGenerator conversation pipeline.
-     */
-    public async *chatStream(userInput: string): AsyncGenerator<string, string, void> {
-        const historyMessages = this.memory.getTrimmedHistory();
-        const assembledMessages = this.assembler.assembleMessages({
-            historyMessages,
-            userInput,
-        });
-
-        const runtimeContext: YlemContext = {
-            sessionId: this.sessionId,
-            messages: assembledMessages,
-            tools: this.tools,
-            metadata: {},
-        };
-
-        const chunkQueue: string[] = [];
-        let resolveNext: (() => void) | null = null;
-        let isFinished = false;
-        let executionError: Error | null = null;
-
-        const pushChunk = (chunk: string) => {
-            chunkQueue.push(chunk);
-            if (resolveNext) {
-                resolveNext();
-                resolveNext = null;
-            }
-        };
-
-        const executionPromise = (async () => {
+        // 1. [READ PATH] Long-Term Memory Retrieval
+        if (this.options.memoryEngine) {
             try {
-                await this.dispatcher.dispatchBeforeExecute(runtimeContext);
-
-                const result = await this.loop.run(
-                    runtimeContext,
-                    this.llmRunner,
-                    assembledMessages,
-                    this.dispatcher,
-                    pushChunk
-                );
-
-                if (result.status === "PAUSED") {
-                    this.pendingContext = {
-                        ...runtimeContext,
-                        messages: result.updatedMessages,
-                    };
-                    // 🛑 Halt early on pause: Do not write to short-term memory, do not dispatch afterExecute!
-                    return `[PAUSED]: Authorization required for "${result.pendingApproval?.toolName}".`;
-                }
-
-                this.memory.addMessage({ role: "user", content: userInput });
-                this.memory.addMessage({ role: "assistant", content: result.content });
-                this.pendingContext = null;
-
-                await this.dispatcher.dispatchAfterExecute(result.content, runtimeContext);
-                return result.content;
+                const prep = await this.options.memoryEngine.prepareContext(userId, userQuery);
+                longTermSnippet = prep.systemPromptSnippet;
+                extractorContext = prep.extractorContextSnippet;
             } catch (err: any) {
-                executionError = err;
-                await this.dispatcher.dispatchOnError(err, runtimeContext);
-                throw err;
-            } finally {
-                isFinished = true;
-                if (resolveNext) {
-                    resolveNext();
-                    resolveNext = null;
-                }
+                console.warn(`[YlemAgent] Memory retrieval warning: ${err?.message}`);
             }
-        })();
+        }
 
-        while (!isFinished || chunkQueue.length > 0) {
-            if (chunkQueue.length > 0) {
-                yield chunkQueue.shift()!;
-            } else {
-                await new Promise<void>((resolve) => {
-                    resolveNext = resolve;
+        // 2. Assemble Layered Messages
+        const activeMessages: YlemMessage[] = this.assembler.assemble({
+            systemPrompt: this.options.systemPrompt,
+            longTermMemorySnippet: longTermSnippet,
+            toolXmlManifest: this.registry.toXmlManifest(),
+            historyMessages: this.stm.getMessages(userId),
+            currentUserQuery: userQuery,
+        });
+
+        let currentStep = 0;
+        let finalResponseText = "";
+
+        // 3. ReAct Execution Loop with Circuit Breaker (Max Steps = 5)
+        while (currentStep < this.maxToolSteps) {
+            currentStep++;
+
+            // Invoke LLM Runner with standard OpenAI-compatible tool definitions
+            const runnerResponse = await this.options.llmRunner.chat(activeMessages, {
+                tools: this.registry.toOpenAISchema(),
+            });
+
+            // Case A: Pure Text Generation
+            if (!runnerResponse.toolCalls || runnerResponse.toolCalls.length === 0) {
+                finalResponseText = runnerResponse.content;
+                break;
+            }
+
+            // Case B: Tool Calls Encountered
+            for (const toolCall of runnerResponse.toolCalls) {
+                const toolName = toolCall.name;
+                const toolArgs = toolCall.arguments;
+
+                // Execute tool within sandboxed executor (handles timeout & self-healing)
+                const execResult = await this.executor.execute(toolName, toolArgs, { context: { userId } });
+
+                let parsedArgs: Record<string, any> = {};
+                if (typeof toolArgs === "string") {
+                    try {
+                        parsedArgs = JSON.parse(toolArgs);
+                    } catch {
+                        parsedArgs = { raw: toolArgs };
+                    }
+                } else if (toolArgs && typeof toolArgs === "object") {
+                    parsedArgs = toolArgs;
+                }
+
+                toolsExecuted.push({
+                    toolName,
+                    args: parsedArgs,
+                    result: execResult.rawResult,
+                    success: execResult.success,
+                    error: execResult.error,
+                });
+
+                // Append assistant tool intent and tool result back to the context stack
+                activeMessages.push({
+                    role: "assistant",
+                    content: `[Calling Tool: ${toolName}]`,
+                });
+
+                activeMessages.push({
+                    role: "user",
+                    content: `<tool_result name="${toolName}">\n${execResult.output}\n</tool_result>`,
                 });
             }
         }
 
-        if (executionError) {
-            throw executionError;
+        // Circuit Breaker: If max tool steps exceeded without clean text resolution
+        if (currentStep >= this.maxToolSteps && !finalResponseText) {
+            finalResponseText = "⚠️ Task execution reached maximum permitted tool iterations. Execution paused.";
         }
 
-        return await executionPromise;
+        // 4. Update Short-Term Memory
+        this.stm.append(userId, { role: "user", content: userQuery });
+        this.stm.append(userId, { role: "assistant", content: finalResponseText });
+
+        // 5. [WRITE PATH] Background Asynchronous Long-Term Memory Digestion
+        if (this.options.memoryEngine && (this.options.enableAsyncMemoryDigest ?? true)) {
+            // Non-blocking fire-and-forget
+            this.options.memoryEngine
+                .digestTurn(userId, userQuery, finalResponseText, extractorContext)
+                .catch((err) => console.error(`[YlemAgent] Async Memory digest failed:`, err?.message));
+        }
+
+        return {
+            content: finalResponseText,
+            toolsExecuted,
+        };
     }
 
     /**
-     * Resumes execution using streaming AsyncGenerator pipeline after human approval/rejection.
+     * Resets short-term conversation context for a given user.
      */
-    public async *resumeStream(decision: HumanApprovalDecision): AsyncGenerator<string, string, void> {
-        if (!this.pendingContext) {
-            throw new Error("No execution is currently paused and waiting for approval.");
-        }
-
-        const context = this.pendingContext;
-        this.pendingContext = null; // Consume pending context once
-
-        const chunkQueue: string[] = [];
-        let resolveNext: (() => void) | null = null;
-        let isFinished = false;
-        let executionError: Error | null = null;
-
-        const pushChunk = (chunk: string) => {
-            chunkQueue.push(chunk);
-            if (resolveNext) {
-                resolveNext();
-                resolveNext = null;
-            }
-        };
-
-        const executionPromise = (async () => {
-            try {
-                const result = await this.loop.resume(
-                    context,
-                    this.llmRunner,
-                    decision,
-                    this.dispatcher,
-                    pushChunk
-                );
-
-                if (result.status === "PAUSED") {
-                    this.pendingContext = {
-                        ...context,
-                        messages: result.updatedMessages,
-                    };
-                    return `[PAUSED]: Requires authorization for tool "${result.pendingApproval?.toolName}"`;
-                }
-
-                this.memory.addMessage({ role: "assistant", content: result.content });
-                await this.dispatcher.dispatchAfterExecute(result.content, context);
-                return result.content;
-            } catch (err: any) {
-                executionError = err;
-                await this.dispatcher.dispatchOnError(err, context);
-                throw err;
-            } finally {
-                isFinished = true;
-                if (resolveNext) {
-                    resolveNext();
-                    resolveNext = null;
-                }
-            }
-        })();
-
-        while (!isFinished || chunkQueue.length > 0) {
-            if (chunkQueue.length > 0) {
-                yield chunkQueue.shift()!;
-            } else {
-                await new Promise<void>((resolve) => {
-                    resolveNext = resolve;
-                });
-            }
-        }
-
-        if (executionError) {
-            throw executionError;
-        }
-
-        return await executionPromise;
-    }
-
-    public async resume(decision: HumanApprovalDecision): Promise<string> {
-        let finalContent = "";
-        for await (const chunk of this.resumeStream(decision)) {
-            finalContent += chunk;
-        }
-        return finalContent;
-    }
-
-    public getHistory(): YlemMessage[] {
-        return this.memory.getMessages();
-    }
-
-    public clearMemory(): void {
-        this.memory.clear();
-        this.pendingContext = null;
+    public resetSession(userId = "default_user"): void {
+        this.stm.clear(userId);
     }
 }

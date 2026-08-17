@@ -11,11 +11,13 @@ export interface LLMExecutionOptions {
     temperature?: number;
     maxTokens?: number;
     stream?: boolean;
+    tools?: any[];
     [key: string]: any;
 }
 
 export interface LLMResponse {
     content: string;
+    toolCalls?: LLMToolCall[];
     usage?: {
         promptTokens?: number;
         completionTokens?: number;

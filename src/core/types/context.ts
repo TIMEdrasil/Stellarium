@@ -1,17 +1,25 @@
-import type { YlemMessage, YlemTool } from './';
+export type Role = "system" | "user" | "assistant" | "tool";
 
-export interface PromptAssemblerOptions {
-    /** Agent persona instructions */
-    instructions?: string;
-    /** Custom business knowledge / RAG rules to inject */
-    businessKnowledge?: string[];
+export interface ToolCallItem {
+    id?: string;
+    type: "function";
+    function: {
+        name: string;
+        arguments: string | Record<string, any>;
+    };
 }
 
-export interface AssemblePromptParams {
-    /** Current session trimmed message history */
-    historyMessages: YlemMessage[];
-    /** Registered agent tools map */
-    tools?: Map<string, YlemTool>;
-    /** Latest incoming user input string */
-    userInput?: string;
+export interface YlemMessage {
+    role: Role;
+    content: string;
+    name?: string;
+    tool_call_id?: string;
+    tool_calls?: ToolCallItem[];
+}
+
+export interface YlemContext {
+    userId: string;
+    sessionId?: string;
+    messages: YlemMessage[];
+    metadata?: Record<string, any>;
 }

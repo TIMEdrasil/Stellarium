@@ -9,3 +9,15 @@ export enum YlemErrorCode {
     CONTEXT_OVERFLOW = "CONTEXT_OVERFLOW",
     UNKNOWN_ERROR = "UNKNOWN_ERROR",
 }
+
+export class YlemError extends Error {
+    public code: YlemErrorCode;
+    public details?: any;
+
+    constructor(message: string, code: YlemErrorCode = YlemErrorCode.UNKNOWN_ERROR, details?: any) {
+        super(message);
+        this.name = "YlemError";
+        this.code = code;
+        this.details = details;
+    }
+}
