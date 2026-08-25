@@ -22,7 +22,9 @@
         "prepublishOnly": "pnpm run build && pnpm run test",
         "test": "vitest run",
         "test:watch": "vitest",
-        "playground": "vite"
+        "playground:server": "npx tsx playground/server.ts",
+        "playground:client": "vite playground",
+        "playground": "concurrently \"pnpm run playground:server\" \"pnpm run playground:client\""
     },
     "dependencies": {
         "mem0ai": "^3.1.5"
